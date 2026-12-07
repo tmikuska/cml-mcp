@@ -34,7 +34,7 @@ from fastmcp.exceptions import ToolError
 from pydantic import SerializeAsAny, ValidationError
 
 from cml_mcp.cml.simple_webserver.schemas.common import DefinitionID
-from cml_mcp.cml.simple_webserver.schemas.node_definitions import NodeDefinition
+from cml_mcp.cml.simple_webserver.schemas.node_definitions import NodeDefinitionResponse
 from cml_mcp.cml_client import CMLClient
 from cml_mcp.tools.dependencies import get_cml_client_dep
 from cml_mcp.tools.errors import sanitize_http_error, sanitize_response_validation_error
@@ -43,7 +43,7 @@ from cml_mcp.types import SuperSimplifiedNodeDefinitionResponse
 logger = logging.getLogger("cml-mcp.tools.node_definitions")
 
 
-async def get_node_def_details(definition_id: DefinitionID, client: CMLClient) -> NodeDefinition:  # pyright: ignore[reportInvalidTypeForm]
+async def get_node_def_details(definition_id: DefinitionID, client: CMLClient) -> NodeDefinitionResponse:  # pyright: ignore[reportInvalidTypeForm]
     """
     Get detailed information about a specific node definition by its ID.
 
@@ -51,11 +51,13 @@ async def get_node_def_details(definition_id: DefinitionID, client: CMLClient) -
         did (DefinitionID): The node definition ID.
 
     Returns:
-        NodeDefinition: The node definition details.
+        NodeDefinitionResponse: The node definition details.
     """
     node_definition = await client.get(f"/node_definitions/{definition_id}", params={"json": True})
     # See DEVELOPMENT.md "Object-typed return values" for why this is a dict, not a model instance.
-    return NodeDefinition(**node_definition).model_dump(exclude_unset=True)
+    # Full JSON responses include explicit nulls for optional fields; the response
+    # model coerces those before validation (the write NodeDefinition would reject them).
+    return NodeDefinitionResponse(**node_definition).model_dump(exclude_unset=True)
 
 
 def register_tools(mcp: FastMCP) -> None:
@@ -101,7 +103,7 @@ def register_tools(mcp: FastMCP) -> None:
     )
     async def get_node_definition_detail(
         definition_id: DefinitionID,  # pyright: ignore[reportInvalidTypeForm]
-    ) -> SerializeAsAny[NodeDefinition]:
+    ) -> SerializeAsAny[NodeDefinitionResponse]:
         """
         Get full details for one node definition by id: interfaces, default device config,
         boot options, and resource requirements.
