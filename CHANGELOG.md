@@ -11,3 +11,4 @@ history is in its GitHub releases. How the fork is maintained: [FORK_MAINTENANCE
 - CMLDEV-776: `just build-cml` builds the wheel packaged into the CML deb.
 - CMLDEV-761: CLI commands use the native `POST /labs/{id}/nodes/{id}/cli` API only (CML 2.11). No PyATS, no
   `virl2_client`, no `pyats` extra, no `X-PyATS-*` headers or `PYATS_*` settings.
+- CMLDEV-848: live-only MCP tool coverage test for CML 2.11.
