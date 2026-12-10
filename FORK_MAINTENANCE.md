@@ -48,6 +48,7 @@ One row per commit, added by that commit.
 | CMLDEV-761: Use the native /cli API only, drop PyATS and virl2_client | Needs a CML 2.11 controller. Upstream supports older controllers and users who rely on PyATS (`pyats` extra, `X-PyATS-*` headers, `PYATS_*`). Also removes `virl2_client` and `openssh-client` from the image. |
 | CMLDEV-848: Add the live MCP tool coverage test for CML 2.11 | Live-only test against a 2.11 controller; not meaningful upstream. |
 | CMLDEV-760: Load CML schemas at runtime via an import hook | Inside CML the real `simple_common`/`simple_webserver` packages exist; the bundled `cml_mcp/cml/` copies are deleted and aliased by `_CMLSchemaFinder` in `__init__.py`. Carries the adaptations to the real schemas (strict mocks, root `conftest.py` for the monorepo runner). |
+| CMLDEV-1229: Require a CML URL constraint for HTTP, drop the default CML_URL | Upstream image defaults `CML_URL` to a placeholder host and accepts any client URL when no allow-list is set. |
 
 Every fork commit subject starts with its Jira key (`CMLDEV-2107:` for the fork setup, the ticket of the change otherwise).
 

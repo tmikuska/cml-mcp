@@ -12,7 +12,8 @@ FROM python:3.13-slim-bookworm@sha256:ed86c82274b3c69b52fb5820f358f0bd7df0b60333
 # Set Python unbuffered mode
 ENV PYTHONUNBUFFERED=1
 
-ENV CML_URL=https://cml.host.internal
+# CML_URL has no default: a baked-in hostname can be squatted on a customer LAN, silently redirecting
+# credential POSTs. Supply it (or CML_ALLOWED_URLS / CML_URL_PATTERN for HTTP) at run time.
 ENV CML_MCP_TRANSPORT=stdio
 ENV DEBUG=false
 # This should not need to change.  Just bind mount it if needed.

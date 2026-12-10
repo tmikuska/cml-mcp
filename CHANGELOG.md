@@ -13,3 +13,5 @@ history is in its GitHub releases. How the fork is maintained: [FORK_MAINTENANCE
   `virl2_client`, no `pyats` extra, no `X-PyATS-*` headers or `PYATS_*` settings.
 - CMLDEV-848: live-only MCP tool coverage test for CML 2.11.
 - CMLDEV-760: CML schemas are loaded at runtime from the installed `simple_common` / `simple_webserver`.
+- CMLDEV-1229: HTTP transport refuses to start without `CML_URL`, `CML_ALLOWED_URLS` or `CML_URL_PATTERN`;
+  the image no longer defaults `CML_URL`.
