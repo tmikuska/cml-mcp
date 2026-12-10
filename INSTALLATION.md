@@ -216,7 +216,7 @@ uvicorn cml_mcp.server:app --host 0.0.0.0 --port 9000 --workers 1
 Or create a `.env` file with these settings:
 
 ```sh
-CML_URL=<URL_OF_CML_SERVER>  # Optional in HTTP mode if using X-CML-Server-URL header
+CML_URL=<URL_OF_CML_SERVER>  # Or CML_ALLOWED_URLS / CML_URL_PATTERN when clients send X-CML-Server-URL; at least one is required
 CML_MCP_TRANSPORT=http
 CML_MCP_BIND=0.0.0.0
 CML_MCP_PORT=9000

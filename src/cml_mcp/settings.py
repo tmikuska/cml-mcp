@@ -126,6 +126,18 @@ def validate_stdio_auth(cml_url: str | None, cml_username: str | None, cml_passw
         raise ValueError("CML_USERNAME and CML_PASSWORD must both be set together when not using CML_JWT")
 
 
+def validate_http_urls(cml_url: object, allowed_urls: list, url_pattern: str | None) -> None:
+    """Require a way to constrain which CML server clients can point the server at, raising ValueError.
+
+    Without one of these the middleware cannot limit a client-supplied X-CML-Server-URL, so a remote
+    caller could redirect credential POSTs to a server of its choosing.
+    """
+    if not cml_url and not allowed_urls and not url_pattern:
+        raise ValueError("At least one of CML_URL, CML_ALLOWED_URLS, or CML_URL_PATTERN must be set when using HTTP transport")
+
+
 settings = Settings()
+if settings.cml_mcp_transport == TransportEnum.HTTP:
+    validate_http_urls(settings.cml_url, settings.cml_allowed_urls, settings.cml_url_pattern)
 if settings.cml_mcp_transport == TransportEnum.STDIO:
     validate_stdio_auth(settings.cml_url, settings.cml_username, settings.cml_password, settings.cml_jwt)
