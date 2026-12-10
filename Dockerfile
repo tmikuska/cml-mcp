@@ -18,10 +18,6 @@ ENV DEBUG=false
 # This should not need to change.  Just bind mount it if needed.
 ENV CML_MCP_ACL_FILE=/app/acl.yaml
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    openssh-client \
-    && rm -rf /var/lib/apt/lists/* && apt-get clean
-
 # Run as a dedicated, unprivileged, non-root user rather than the container
 # default root, so a compromised process cannot write outside /app or bind
 # privileged ports.

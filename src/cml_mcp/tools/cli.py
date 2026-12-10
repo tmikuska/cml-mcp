@@ -26,125 +26,21 @@
 CLI command and console log tools for CML MCP server.
 """
 
-import asyncio
 import logging
-import os
 import re
-import socket
 
 import httpx2
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError
-from fastmcp.telemetry import get_tracer
-from virl2_client.models.cl_pyats import ClPyats, PyatsNotInstalled
 
 from cml_mcp.cml.simple_webserver.schemas.common import UUID4Type
 from cml_mcp.cml.simple_webserver.schemas.nodes import NodeLabel
 from cml_mcp.cml_client import CMLClient
-from cml_mcp.tools.dependencies import _pyats_auth_pass, _pyats_password, _pyats_username, get_cml_client_dep
+from cml_mcp.tools.dependencies import get_cml_client_dep
 from cml_mcp.tools.errors import sanitize_http_error
 from cml_mcp.types import ConsoleLogOutput
 
 logger = logging.getLogger("cml-mcp.tools.cli")
-
-
-CONSOLE_SERVER_CONNECT_TIMEOUT = 5  # seconds
-
-
-def _check_console_server_reachable(pylab: ClPyats) -> None:
-    """
-    Fail fast when PyATS cannot reach the controller's console server (typically a NAT or firewall that
-    only forwards the HTTPS port). Without this PyATS keeps retrying for about five minutes.
-    """
-    try:
-        conn = pylab._testbed.devices["terminal_server"].connections.cli
-        host, port = str(conn.ip), int(conn.port or 22)
-    except (AttributeError, KeyError, TypeError, ValueError):
-        return  # Unknown testbed layout: let PyATS report any problem itself.
-    try:
-        socket.create_connection((host, port), timeout=CONSOLE_SERVER_CONNECT_TIMEOUT).close()
-    except OSError as e:
-        raise ToolError(
-            f"Cannot reach the CML console server at {host}:{port} ({e}). PyATS needs this port to be reachable from "
-            "the MCP server. Open it, or use a CML 2.11+ controller, where CLI commands go over the HTTPS API instead."
-        ) from e
-
-
-def _run_cli_command_sync(
-    client: CMLClient,
-    lab_id: UUID4Type,
-    label: NodeLabel,  # pyright: ignore[reportInvalidTypeForm]
-    commands: str,
-    configure_mode: bool,
-    console: int,
-    ctx: Context,
-) -> str:
-    """
-    Note: PyATS/Unicon opens device connections via pexpect's pty.fork(), which triggers a
-    "process is multi-threaded, use of forkpty() may lead to deadlocks in the child" DeprecationWarning
-    whenever this runs (as it always does here) alongside the asyncio event loop thread. The forked
-    child execs immediately, so the deadlock window is negligible; this is expected and filtered in
-    pyproject.toml rather than fixable here (PyATS/Unicon owns the pty.fork() call).
-    """
-
-    tracer = get_tracer()
-    pylab = None  # Tracked so the finally block can always release its SSH/pty connection, even on setup failure
-    try:
-        with tracer.start_as_current_span("cli_command.setup") as span:
-            span.set_attribute("mcp.session.id", ctx.session_id)
-            lab = client.vclient.join_existing_lab(str(lab_id))  # Join the existing lab using the provided lab ID
-            try:
-                pylab = ClPyats(lab)  # Create a ClPyats object for interacting with the lab
-                pylab.sync_testbed(client.vclient.username, client.vclient.password)  # Sync the testbed with CML credentials
-                _check_console_server_reachable(pylab)
-
-                # Set the credentials for all devices other than the Terminal Server
-                # For HTTP transport: use contextvars (request-scoped, prevents race conditions)
-                # For stdio transport: fall back to environment variables
-                for device in pylab._testbed.devices.values():
-                    if device.name != "terminal_server":
-                        device.credentials.default.username = _pyats_username.get() or os.getenv("PYATS_USERNAME", "cisco")
-                        device.credentials.default.password = _pyats_password.get() or os.getenv("PYATS_PASSWORD", "cisco")
-                        device.credentials.enable.password = (
-                            _pyats_auth_pass.get() or os.getenv("PYATS_AUTH_PASS") or device.credentials.default.password
-                        )
-
-            except PyatsNotInstalled:
-                raise ImportError(
-                    "PyATS and Genie are required to send commands to running devices.  See the documentation on how to install them."
-                )
-
-            if console != 0:
-                pylab.switch_serial_console(str(label), console)
-
-        with tracer.start_as_current_span("cli_command.execute") as span:
-            span.set_attribute("mcp.session.id", ctx.session_id)
-            span.set_attribute("cli_command.num_commands", len(commands.splitlines()))
-
-            if configure_mode:
-                # Send the command as a configuration command
-                results = pylab.run_config_command(str(label), commands)
-            else:
-                # Send the command as an exec/operational command
-                results = pylab.run_command(str(label), commands)
-
-            # Genie may return dict output where the key is the command and the value is its output.
-            if isinstance(results, dict):
-                output = ""
-                for cmd, cmd_output in results.items():
-                    output += f"Command: {cmd}\nOutput:\n{cmd_output}\n"
-            else:
-                output = str(results)
-
-            span.set_attribute("cli_command.output_length", len(output))
-        return output
-    finally:
-        # Cleanup the lab to avoid leaking file descriptors.
-        if pylab is not None:
-            try:
-                pylab.cleanup()
-            except Exception:
-                logger.exception("Error cleaning up pyATS connections for node %s in lab %s", label, lab_id)
 
 
 async def _send_cli_command_native(
@@ -153,8 +49,7 @@ async def _send_cli_command_native(
     """
     Send CLI via POST /labs/{lab_id}/nodes/{node_id}/cli (CML 2.11+).
 
-    Needs only a bearer token, so it works with API-token (CML_JWT) auth where there is no
-    password for PyATS to log in with. The whole *commands* string is one Unicon session so
+    Needs only a bearer token, so it works with API-token (CML_JWT) auth. The whole *commands* string is one Unicon session so
     config-mode blocks keep context. Blank lines are dropped.
     """
     command = "\n".join(line for line in commands.splitlines() if line.strip())
@@ -172,37 +67,15 @@ async def _send_cli_command_native(
         )
     except httpx2.HTTPStatusError as e:
         if e.response.status_code == 404:  # The node was just resolved, so the route itself is missing (CML < 2.11).
-            raise ToolError(
-                "This CML server has no /cli API (added in CML 2.11), and PyATS needs a username and password. "
-                "Authenticate with CML_USERNAME/CML_PASSWORD (or an X-Authorization Basic header) to use CLI commands on this server."
-            ) from e
+            raise ToolError("This CML server has no /cli API (added in CML 2.11). CLI commands need a CML 2.11 or newer controller.") from e
         raise
-
-
-async def _supports_native_cli(client: CMLClient) -> bool:
-    """True when the controller is CML 2.11 or newer (has POST .../nodes/{id}/cli). The answer is cached on the client."""
-    cached = getattr(client, "_native_cli", None)
-    if cached is not None:
-        return cached
-    try:
-        version = (await client.get("/system_information"))["version"]
-        supported = tuple(int(x) for x in version.split("+")[0].split(".")[:2]) >= (2, 11)
-    except (httpx2.HTTPError, KeyError, ValueError, TypeError):
-        return False  # Unknown version: use the previous behaviour, and ask again next time.
-    client._native_cli = supported
-    return supported
 
 
 async def _run_cli(ctx: Context, lab_id: UUID4Type, label: str, commands: str, config_command: bool, console: int) -> str:
     """Shared body of send_cli_command / send_cli_config_command."""
     client = get_cml_client_dep()
     try:
-        # CML 2.11+ runs CLI commands server-side over the HTTPS API, which needs no password and no extra network path.
-        # Older controllers need PyATS, which logs in to the console server and therefore needs a password.
-        if await _supports_native_cli(client) or not (client.password and client.vclient is not None):
-            return await _send_cli_command_native(client, lab_id, str(label), commands, config_command, console)
-        # asyncio.to_thread keeps the blocking PyATS work off the event loop and avoids os.chdir() races.
-        return await asyncio.to_thread(_run_cli_command_sync, client, lab_id, label, commands, config_command, console, ctx)
+        return await _send_cli_command_native(client, lab_id, str(label), commands, config_command, console)
     except httpx2.HTTPStatusError as e:
         raise sanitize_http_error(e) from e
     except ToolError:
@@ -269,7 +142,7 @@ def register_tools(mcp: FastMCP) -> None:
         console: int = 0,
     ) -> str:
         """
-        Send exec/operational-mode CLI commands to a running node via PyATS/Unicon, or the
+        Send exec/operational-mode CLI commands to a running node via the CML /cli API, or the
         CML 2.11+ /cli API when using API-token auth (e.g. "show version", "ping", "traceroute").
         Identify the node by lab UUID and node label (NOT node UUID). Node must be in BOOTED state. Returns command output text.
 
@@ -301,7 +174,7 @@ def register_tools(mcp: FastMCP) -> None:
         console: int = 0,
     ) -> str:
         """
-        Send configuration-mode CLI commands to a running node via PyATS/Unicon. Identify the
+        Send configuration-mode CLI commands to a running node via the CML /cli API. Identify the
         node by lab UUID and node label (NOT node UUID). Node must be in BOOTED state. Returns
         command output text.
 

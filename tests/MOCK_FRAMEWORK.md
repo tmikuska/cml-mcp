@@ -41,7 +41,7 @@ The mock framework is implemented in `tests/conftest.py` and consists of:
 3. **`tests/test_schema_drift.py`**:
    - `test_schema_coverage` walks the registered FastMCP tool input schemas and asserts each flattened tool covers the required fields of its source CML Pydantic model.
    - `test_constraint_coverage` asserts each tool param that maps to a source-schema field carries the source field's numeric/string constraints (`minimum`, `maximum`, `minLength`, `maxLength`, `pattern`) in the JSON Schema FastMCP exposes.
-   - Together they catch schema drift after a `virl2_client` upgrade. See [AGENTS.md](../AGENTS.md#sample-prompt-for-agents-auditing-a-schema-bump) for the audit prompt.
+   - Together they catch schema drift after a schema update. See [AGENTS.md](../AGENTS.md#sample-prompt-for-agents-auditing-a-schema-bump) for the audit prompt.
 
 ## Test Results
 

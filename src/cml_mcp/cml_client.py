@@ -31,7 +31,6 @@ from typing import Any
 from urllib.parse import urlparse
 
 import httpx2
-import virl2_client
 
 API_TIMEOUT = 10  # seconds
 MCP_CLIENT_IDENTIFIER = "CmlMCP"
@@ -84,7 +83,7 @@ def _decode_jwt_payload_unverified(token: str) -> dict:
 
     Used only to opportunistically recover the token owner's user id (the ``sub``
     claim) for local bookkeeping -- resolving ``self.username`` so that
-    username-keyed features (ACLs, ``is_admin()``, pyATS testbed sync) keep working
+    username-keyed features (ACLs, ``is_admin()``) keep working
     when a client authenticates with only a bearer API token and no username. The CML
     server independently verifies the token's signature and expiry on every request,
     so an unverified local decode here carries no security implication: worst case we
@@ -130,14 +129,6 @@ class CMLClient:
 
         self.base_url = _validate_host(host.rstrip("/"))
         self.api_base = f"{self.base_url}/api/v0"
-        self.vclient = virl2_client.ClientLibrary(
-            host,
-            username,
-            password,
-            jwtoken=jwt,  # Without it virl2_client prompts on stdin when there is no username.
-            ssl_verify=verify_ssl,
-            client_type=MCP_CLIENT_IDENTIFIER,
-        )
         self.client = httpx2.AsyncClient(verify=verify_ssl, timeout=API_TIMEOUT, follow_redirects=False)
         self.client.headers.update({"X-CML-CLIENT": MCP_CLIENT_IDENTIFIER})
 
@@ -167,7 +158,7 @@ class CMLClient:
         """
         Best-effort resolution of self.username from the current bearer token when no
         username was supplied (pure API-token auth). This keeps username-keyed features
-        (HTTP-mode ACLs, is_admin(), pyATS testbed sync in tools/cli.py) working when the
+        (HTTP-mode ACLs, is_admin()) working when the
         client authenticates with only CML_JWT / an X-Authorization Bearer header.
         Failures here are non-fatal: self.username simply stays None and those features
         degrade gracefully.
