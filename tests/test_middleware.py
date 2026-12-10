@@ -134,13 +134,14 @@ class TestLoadAclDataFailClosed:
 
         aclf = tmp_path / "acl.yaml"
         aclf.write_text("")
+        aclf.chmod(0o600)
         monkeypatch.setattr(settings, "cml_mcp_transport", "http")
         monkeypatch.setattr(settings, "cml_mcp_acl_file", str(aclf))
         mw.acl_data.clear()
         mw.load_acl_data()
         assert mw.acl_load_failed is True
 
-    def test_missing_file_continues_without_acls(self, tmp_path, monkeypatch):
+    def test_missing_file_fails_closed(self, tmp_path, monkeypatch):
         import cml_mcp.tools.middleware as mw
         from cml_mcp.settings import settings
 
@@ -148,7 +149,20 @@ class TestLoadAclDataFailClosed:
         monkeypatch.setattr(settings, "cml_mcp_acl_file", str(tmp_path / "does-not-exist.yaml"))
         mw.acl_data.clear()
         mw.load_acl_data()
-        assert mw.acl_load_failed is False
+        assert mw.acl_load_failed is True
+
+    def test_group_writable_file_fails_closed(self, tmp_path, monkeypatch):
+        import cml_mcp.tools.middleware as mw
+        from cml_mcp.settings import settings
+
+        aclf = tmp_path / "acl.yaml"
+        aclf.write_text("default_enabled: true\nusers: {}\n")
+        aclf.chmod(0o664)
+        monkeypatch.setattr(settings, "cml_mcp_transport", "http")
+        monkeypatch.setattr(settings, "cml_mcp_acl_file", str(aclf))
+        mw.acl_data.clear()
+        mw.load_acl_data()
+        assert mw.acl_load_failed is True
         assert not mw.acl_data
 
     def test_valid_file_loads_successfully(self, tmp_path, monkeypatch):
@@ -157,6 +171,7 @@ class TestLoadAclDataFailClosed:
 
         aclf = tmp_path / "acl.yaml"
         aclf.write_text("default_enabled: true\nusers: {}\n")
+        aclf.chmod(0o600)
         monkeypatch.setattr(settings, "cml_mcp_transport", "http")
         monkeypatch.setattr(settings, "cml_mcp_acl_file", str(aclf))
         mw.acl_data.clear()
@@ -173,6 +188,7 @@ class TestLoadAclDataFailClosed:
 
         aclf = tmp_path / "acl.yaml"
         aclf.write_text("default_enabled: not-a-bool\nusers: {}\n")
+        aclf.chmod(0o600)
         monkeypatch.setattr(settings, "cml_mcp_transport", "http")
         monkeypatch.setattr(settings, "cml_mcp_acl_file", str(aclf))
         mw.acl_data.clear()
@@ -186,6 +202,7 @@ class TestLoadAclDataFailClosed:
 
         aclf = tmp_path / "acl.yaml"
         aclf.write_text("default_enabled: true\nusers: [not, a, mapping]\n")
+        aclf.chmod(0o600)
         monkeypatch.setattr(settings, "cml_mcp_transport", "http")
         monkeypatch.setattr(settings, "cml_mcp_acl_file", str(aclf))
         mw.acl_data.clear()

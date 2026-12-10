@@ -49,6 +49,7 @@ One row per commit, added by that commit.
 | CMLDEV-848: Add the live MCP tool coverage test for CML 2.11 | Live-only test against a 2.11 controller; not meaningful upstream. |
 | CMLDEV-760: Load CML schemas at runtime via an import hook | Inside CML the real `simple_common`/`simple_webserver` packages exist; the bundled `cml_mcp/cml/` copies are deleted and aliased by `_CMLSchemaFinder` in `__init__.py`. Carries the adaptations to the real schemas (strict mocks, root `conftest.py` for the monorepo runner). |
 | CMLDEV-1229: Require a CML URL constraint for HTTP, drop the default CML_URL | Upstream image defaults `CML_URL` to a placeholder host and accepts any client URL when no allow-list is set. |
+| CMLDEV-1230: Harden the HTTP transport defaults | Four behaviours upstream does not want as defaults: (1) Upstream continues without ACLs when the configured file is missing. Here a configured path is a promise to enforce one; also checks owner and group/other-write bits. (2) Upstream defaults to `0.0.0.0` so the stock container is reachable and supports many more deployments. A non-loopback bind needs `CML_MCP_INSECURE=true`. (3) Upstream lets anonymous clients enumerate tools (skills registries). Opt back in with `CML_MCP_ALLOW_ANON_DISCOVERY=true`. (4) Companion to the loopback default; upstream has not asked for it. |
 
 Every fork commit subject starts with its Jira key (`CMLDEV-2107:` for the fork setup, the ticket of the change otherwise).
 
