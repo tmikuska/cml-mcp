@@ -120,7 +120,7 @@ Line length is 140. Auto-generated schemas under `src/cml_mcp/cml/` are excluded
 
 ## Testing
 
-Tests live in `tests/test_cml_mcp.py`; mock JSON fixtures are in `tests/mocks/`. The `USE_MOCKS` env var (default `true`) toggles between mock and live mode — `live_only` / `mock_only` markers in `conftest.py` skip tests that don't apply to the current mode. Live mode requires CML 2.9+ and creates/deletes real resources.
+Tests live in `tests/test_cml_mcp.py`; mock JSON fixtures are in `tests/mocks/`. The `USE_MOCKS` env var (default `true`) toggles between mock and live mode — `live_only` / `mock_only` markers in `conftest.py` skip tests that don't apply to the current mode. Live mode requires CML 2.11 and creates/deletes real resources.
 
 When adding a new tool that calls a new CML REST endpoint, capture a sample JSON response into `tests/mocks/<tool_name>.json` so the offline suite can exercise it. See [tests/MOCK_FRAMEWORK.md](tests/MOCK_FRAMEWORK.md) for the mocking pattern.
 

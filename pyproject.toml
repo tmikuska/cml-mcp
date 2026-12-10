@@ -53,7 +53,6 @@ cml-mcp = { workspace = true }
 dev = [
     "pytest",
     "pytest-asyncio",
-    "httpx",  # used by tests (FastMCP Streamable HTTP test transport)
     "pre-commit",
     "inline-snapshot[black]",
     "black",
