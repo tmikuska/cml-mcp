@@ -12,3 +12,4 @@ history is in its GitHub releases. How the fork is maintained: [FORK_MAINTENANCE
 - CMLDEV-761: CLI commands use the native `POST /labs/{id}/nodes/{id}/cli` API only (CML 2.11). No PyATS, no
   `virl2_client`, no `pyats` extra, no `X-PyATS-*` headers or `PYATS_*` settings.
 - CMLDEV-848: live-only MCP tool coverage test for CML 2.11.
+- CMLDEV-760: CML schemas are loaded at runtime from the installed `simple_common` / `simple_webserver`.

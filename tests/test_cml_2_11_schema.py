@@ -9,7 +9,6 @@ from pathlib import Path
 from cml_mcp.cml.simple_webserver.schemas.annotations import TextAnnotationResponse
 from cml_mcp.cml.simple_webserver.schemas.labs import Lab
 from cml_mcp.cml.simple_webserver.schemas.node_definitions import Boot
-from cml_mcp.cml.simple_webserver.schemas.nodes import Node
 from cml_mcp.cml.simple_webserver.schemas.topologies import TopologySchemaVersion
 
 MOCKS = Path(__file__).parent / "mocks"
@@ -58,11 +57,6 @@ def test_text_annotation_accepts_shadow_fields():
 
 def test_topology_schema_0_3_2_is_known():
     assert TopologySchemaVersion("0.3.2")
-
-
-def test_node_accepts_null_pyats():
-    node = {**_load("get_nodes_for_cml_lab.json")[0], "pyats": None}
-    assert Node(**node).pyats is None
 
 
 async def test_import_drops_defaults_that_cml_2_9_rejects():

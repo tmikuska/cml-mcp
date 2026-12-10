@@ -28,6 +28,7 @@ Lab management tools for CML MCP server.
 
 import asyncio
 import logging
+import re
 from typing import Annotated
 
 import httpx2
@@ -69,7 +70,7 @@ def _validate_lab_associations(items: list[dict] | None, kind: str) -> None:
                 f"(missing={sorted(missing)}, unexpected={sorted(extra)})"
             )
         ent_id = entry["id"]
-        if not isinstance(ent_id, str) or not UUID4_REG.match(ent_id):
+        if not isinstance(ent_id, str) or not re.fullmatch(UUID4_REG, ent_id):
             raise ToolError(f"{prefix}: 'id' must be a UUID4 string, got {ent_id!r}")
         perms = entry["permissions"]
         if not isinstance(perms, list) or not perms:

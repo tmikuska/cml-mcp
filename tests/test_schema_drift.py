@@ -257,3 +257,11 @@ async def test_optional_fields_accept_none(main_mcp_client: Client[FastMCPTransp
 
     if failures:
         pytest.fail("Optional params that reject an omitted (None) value:\n\n" + "\n\n".join(failures))
+
+
+async def test_create_cml_user_exposes_must_change_password(main_mcp_client: Client[FastMCPTransport]):
+    tools = {tool.name: tool for tool in await main_mcp_client.list_tools()}
+    props = tools["create_cml_user"].inputSchema.get("properties", {})
+    prop = _flatten_nullable(props["must_change_password"])
+    assert prop["type"] == "boolean"
+    assert "must_change_password" not in tools["create_cml_user"].inputSchema.get("required", [])
