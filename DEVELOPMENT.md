@@ -25,7 +25,7 @@ This guide covers how to set up a development environment, common workflows, and
 - [uv](https://docs.astral.sh/uv/) - Python package/project manager
 - [just](https://github.com/casey/just) - Command runner (strongly recommended; every workflow in this guide uses it)
 - [direnv](https://direnv.net/) - Environment variable manager (optional)
-- A reachable CML 2.9+ server for live testing (optional; mock tests cover the basics)
+- A reachable CML 2.11 server for live testing (optional; mock tests cover the basics)
 
 ## Quick Start
 
@@ -268,7 +268,7 @@ This is exactly what `tests/test_schema_drift.py` does and is the fastest way to
 Tests live in `tests/test_cml_mcp.py` and run in two modes via the `USE_MOCKS` env var (default `true`).
 
 - **Mock mode** (`just test`) — Fast, no CML server, uses pre-recorded JSON in `tests/mocks/`. CI runs this.
-- **Live mode** (`just test-live`) — Hits a real CML 2.9+ server using credentials from `.env`. Creates and deletes real labs/nodes/users/groups; safe but slower.
+- **Live mode** (`just test-live`) — Hits a real CML 2.11 server using credentials from `.env`. Creates and deletes real labs/nodes/users/groups; safe but slower.
 
 Tests marked `@pytest.mark.live_only` are skipped in mock mode, and `@pytest.mark.mock_only` tests are skipped in live mode (see fixtures in `tests/conftest.py`).
 
@@ -288,7 +288,7 @@ See [tests/README.md](tests/README.md) and [tests/QUICK_START.md](tests/QUICK_ST
 - **isort** — import sorting
 - **flake8** — linting
 
-All three are configured in [pyproject.toml](pyproject.toml). Auto-generated schemas under `src/cml_mcp/cml/` are excluded.
+All three are configured in [pyproject.toml](pyproject.toml) (flake8 rules in [.flake8](.flake8)). Auto-generated schemas under `src/cml_mcp/cml/` are excluded.
 
 `just check` runs all three in `--check` mode. To auto-fix formatting, run `just format`.
 

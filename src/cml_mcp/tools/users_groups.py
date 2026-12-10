@@ -97,13 +97,15 @@ def register_tools(mcp: FastMCP) -> None:  # noqa: C901
         opt_in: Annotated[str | None, field_from(UserCreate, "opt_in")] = None,
         tour_version: Annotated[str | None, field_from(UserCreate, "tour_version")] = None,
         pubkey: Annotated[str | None, field_from(UserCreate, "pubkey")] = None,
+        must_change_password: Annotated[bool | None, field_from(UserCreate, "must_change_password")] = None,
     ) -> UUID4Type:
         """
         Create a new CML user. Requires admin privileges. Returns the new user's UUID.
 
         Required: username, password. Optional: fullname, description, email (max 128 chars),
         groups (list of group UUIDs), admin (bool), resource_pool (UUID), associations (list of lab dicts),
-        opt_in ("UNSET"/"ACCEPTED"/"DECLINED"), tour_version (max 128 chars), pubkey (SSH public key).
+        opt_in ("UNSET"/"ACCEPTED"/"DECLINED"), tour_version (max 128 chars), pubkey (SSH public key),
+        must_change_password (bool; the user must set a new password at first login).
 
         Examples:
         - "Create a user named alice with password ChangeMe123"
@@ -128,6 +130,7 @@ def register_tools(mcp: FastMCP) -> None:  # noqa: C901
                 opt_in=opt_in,
                 tour_version=tour_version,
                 pubkey=pubkey,
+                must_change_password=must_change_password,
             )
             resp = await client.post("/users", data=payload)
             return UUID4Type(resp["id"])
