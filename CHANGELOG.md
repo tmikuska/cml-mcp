@@ -15,3 +15,8 @@ history is in its GitHub releases. How the fork is maintained: [FORK_MAINTENANCE
 - CMLDEV-760: CML schemas are loaded at runtime from the installed `simple_common` / `simple_webserver`.
 - CMLDEV-1229: HTTP transport refuses to start without `CML_URL`, `CML_ALLOWED_URLS` or `CML_URL_PATTERN`;
   the image no longer defaults `CML_URL`.
+- CMLDEV-1230: HTTP transport binds to `127.0.0.1`; any other address needs `CML_MCP_INSECURE=true`.
+- CMLDEV-1230: `tools/list` needs authentication (`CML_MCP_ALLOW_ANON_DISCOVERY=true` to opt out).
+- CMLDEV-1230: a configured `CML_MCP_ACL_FILE` that is missing, not owned by the running user or root, or
+  group/other-writable denies every tool; the image no longer defaults `CML_MCP_ACL_FILE`.
+- CMLDEV-1230: new `CML_MCP_ALLOWED_HOSTS` Host/Origin allow-list (DNS rebinding).

@@ -29,7 +29,9 @@ Middleware module for HTTP request handling and ACL management.
 import base64
 import hashlib
 import logging
+import os
 import re
+import stat
 import time
 from collections import defaultdict, deque
 from pathlib import Path
@@ -172,14 +174,38 @@ def _validate_acl_data(raw_acl_data: dict | None) -> dict | None:
     }
 
 
+def _check_acl_file_permissions(aclf: Path) -> str | None:
+    """
+    Return an error message if the ACL file is not safe to trust, else None.
+
+    Safe means owned by the running user or by root (a Docker bind mount or Kubernetes ConfigMap is
+    typically root-owned) and not writable by group or other.
+    """
+    try:
+        st = aclf.stat()
+    except OSError as e:
+        return f"could not stat ACL file: {e}"
+    if st.st_uid not in (os.getuid(), 0):
+        return f"ACL file {aclf} is not owned by the running user or root (uid={os.getuid()}, file uid={st.st_uid})"
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        return f"ACL file {aclf} is group- or other-writable (mode={oct(st.st_mode & 0o777)}); refusing to load"
+    return None
+
+
 def load_acl_data() -> None:
-    """Load ACL configuration from file if configured. An unreadable, empty or invalid file denies all tools."""
+    """Load ACL configuration from file if configured. A missing, unsafe, unreadable, empty or invalid file denies all tools."""
     global acl_load_failed
     if settings.cml_mcp_transport != "http" or not settings.cml_mcp_acl_file:
         return
     aclf = Path(settings.cml_mcp_acl_file)
     if not aclf.is_file():
-        logger.warning("ACL file %s does not exist or is not a file. Continuing without ACLs.", aclf)
+        logger.critical("ACL file %s does not exist or is not a file; denying all tools", aclf)
+        acl_load_failed = True
+        return
+    problem = _check_acl_file_permissions(aclf)
+    if problem:
+        logger.critical("%s; denying all tools", problem)
+        acl_load_failed = True
         return
     try:
         with aclf.open("r", encoding="utf-8") as f:
@@ -198,6 +224,29 @@ def load_acl_data() -> None:
 
 class CustomHttpRequestMiddleware(Middleware):
     """Custom middleware for HTTP request authentication and ACL enforcement."""
+
+    @staticmethod
+    def _validate_request_host() -> None:
+        """
+        Reject requests whose Host or Origin is not in CML_MCP_ALLOWED_HOSTS (DNS-rebinding defence:
+        a web page making a victim's browser talk to a loopback-bound server under an attacker's DNS name).
+        No-op when the list is empty.
+        """
+        if not settings.cml_mcp_allowed_hosts:
+            return
+        try:
+            request = get_http_request()
+        except RuntimeError:
+            return
+        allowed = {h.lower() for h in settings.cml_mcp_allowed_hosts}  # host names are case-insensitive
+        host = request.headers.get("host", "").lower()
+        if host not in allowed:
+            logger.warning("Request rejected: Host header '%s' is not in CML_MCP_ALLOWED_HOSTS", host)
+            raise McpError(code=-31005, message="Request rejected: untrusted Host header")
+        origin = request.headers.get("origin")
+        if origin is not None and origin.split("://", 1)[-1].lower() not in allowed:
+            logger.warning("Request rejected: Origin header '%s' is not in CML_MCP_ALLOWED_HOSTS", origin)
+            raise McpError(code=-31005, message="Request rejected: untrusted Origin header")
 
     @staticmethod
     def _validate_url(url: AnyHttpUrl | str, allowed_urls: list[AnyHttpUrl], url_pattern: str | None) -> None:
@@ -272,6 +321,8 @@ class CustomHttpRequestMiddleware(Middleware):
         _request_id.set(new_request_id())
         _request_user_hash.set("-")
 
+        CustomHttpRequestMiddleware._validate_request_host()
+
         try:
             client_ip = get_http_request().client.host  # type: ignore[union-attr]
         except (RuntimeError, AttributeError):
@@ -286,8 +337,14 @@ class CustomHttpRequestMiddleware(Middleware):
         )
         cml_url = headers.get("x-cml-server-url")
         auth_header = headers.get("x-authorization")
-        # Allow unauthenticated requests through for MCP protocol discovery
-        # (initialize, tools/list). Actual tool calls are guarded in on_call_tool.
+        # tools/list reveals tool descriptions and schemas, so it needs credentials unless
+        # CML_MCP_ALLOW_ANON_DISCOVERY=true (e.g. a skills registry without credentials).
+        if context.method == "tools/list" and not settings.cml_mcp_allow_anon_discovery and not cml_url and not auth_header:
+            logger.warning("Request rejected: tools/list without credentials")
+            audit("denied", reason="unauthenticated_discovery", client_ip=client_ip)
+            raise McpError(code=-31002, message="Unauthorized: tools/list requires authentication")
+        # Allow other unauthenticated requests through for the MCP handshake (initialize, ping).
+        # Actual tool calls are guarded in on_call_tool.
         if not cml_url and not settings.cml_url and not auth_header:
             logger.debug("No CML credentials provided; allowing request for MCP protocol discovery")
             _request_client.set(None)

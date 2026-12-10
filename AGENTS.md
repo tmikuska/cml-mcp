@@ -73,6 +73,10 @@ Each module exposes a `register_tools(mcp)` function called from `server.py`.
 | `CML_MCP_ACL_FILE` | No | HTTP mode only. Path to the ACL YAML file (see `acl.yaml.example`). |
 | `CML_PCAP_MAX_SIZE_BYTES` | No | Max PCAP size `get_packet_capture_data` will return (default: `67108864`) |
 | `CML_SESSION_TTL` | No | Idle TTL in seconds for cached HTTP sessions (default: `3600`) |
+| `CML_MCP_BIND` | No | HTTP mode only. Bind address (default `127.0.0.1`). A non-loopback address also needs `CML_MCP_INSECURE=true`. |
+| `CML_MCP_INSECURE` | No | HTTP mode only. Must be `true` to bind to a non-loopback address (default `false`). |
+| `CML_MCP_ALLOW_ANON_DISCOVERY` | No | HTTP mode only. When `true`, unauthenticated clients may call `tools/list`. Default `false` (authentication required). |
+| `CML_MCP_ALLOWED_HOSTS` | No | HTTP mode only. Comma-separated `host[:port]` values accepted in the `Host`/`Origin` headers (DNS-rebinding defence). Default empty (no check). |
 | `ENABLE_OTEL` | No | Set to `true` to configure an OpenTelemetry OTLP/gRPC trace exporter before `FastMCP` is imported (requires `cml-mcp[opentelemetry]`) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | No | OTLP/gRPC collector endpoint (e.g. `http://localhost:4317`); required alongside `ENABLE_OTEL=true` for tracing to activate |
 
