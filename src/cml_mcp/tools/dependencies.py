@@ -74,12 +74,6 @@ class RequestIdLogFilter(logging.Filter):
         return True
 
 
-# Context variables for PyATS credentials (per-request isolation)
-_pyats_username: contextvars.ContextVar[str | None] = contextvars.ContextVar("pyats_username", default=None)
-_pyats_password: contextvars.ContextVar[str | None] = contextvars.ContextVar("pyats_password", default=None)
-_pyats_auth_pass: contextvars.ContextVar[str | None] = contextvars.ContextVar("pyats_auth_pass", default=None)
-
-
 async def cleanup_global_client() -> None:
     """Cleanup global CML client resources. Must be called before event loop shutdown."""
     if cml_client is not None and settings.cml_mcp_transport == "stdio":

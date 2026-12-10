@@ -11,7 +11,7 @@ This guide covers how to set up a development environment, common workflows, and
 - [Daily Workflow](#daily-workflow)
 - [Adding a New Tool](#adding-a-new-tool)
 - [Recording Mock Responses](#recording-mock-responses)
-- [Bumping `virl2_client` / Regenerating CML Schemas](#bumping-virl2_client--regenerating-cml-schemas)
+- [Bumping CML Schemas](#bumping-cml-schemas)
 - [Debugging and Inspecting the Server](#debugging-and-inspecting-the-server)
 - [Testing](#testing)
 - [Code Style](#code-style)
@@ -59,10 +59,6 @@ This guide covers how to set up a development environment, common workflows, and
     CML_PASSWORD=your_password
     CML_VERIFY_SSL=false
     DEBUG=true
-    # Optional, for CLI command (PyATS) tools
-    PYATS_USERNAME=device_username
-    PYATS_PASSWORD=device_password
-    PYATS_AUTH_PASS=enable_password
     ```
 
 5. (Recommended) Install git pre-commit hooks:
@@ -215,9 +211,9 @@ Mock tests live under `tests/mocks/`, one JSON file per tool. To record a new on
 
 See [tests/MOCK_FRAMEWORK.md](tests/MOCK_FRAMEWORK.md) for the full mock dispatch pattern.
 
-## Bumping `virl2_client` / Regenerating CML Schemas
+## Bumping CML Schemas
 
-When you upgrade `virl2_client` (or otherwise refresh `src/cml_mcp/cml/`), some Pydantic models may gain, lose, or change fields. Each flattened tool that mirrors one of those models needs a corresponding update.
+When CML schemas change — regenerated `src/cml_mcp/cml/` on upstream, or updated `simple_webserver` on the internal fork — some Pydantic models may gain, lose, or change fields. Each flattened tool that mirrors one of those models needs a corresponding update.
 
 [AGENTS.md](AGENTS.md#sample-prompt-for-agents-auditing-a-schema-bump) contains a step-by-step prompt you can paste into your agent of choice (or follow manually). The high-level checklist:
 
@@ -353,7 +349,6 @@ cml-mcp/
 - Tools obtain the CML client through `get_cml_client_dep()` (never instantiate `CMLClient` directly inside a tool).
 - The session cache in `cache.py` keeps authenticated `CMLClient` instances warm across HTTP requests, keyed by `username:pwd_hash:cml_url:verify_ssl` with an idle TTL (default 1 hour).
 - Concurrent first requests for the same cache key may both initialize a client; cache insertion retains one client and closes the redundant instance without closing the winner in use by another request.
-- PyATS CLI calls run in worker threads and serialize around the process-wide working-directory change required by PyATS.
 - Middleware in `middleware.py` enforces optional ACLs in HTTP mode (see `acl.yaml.example`). It also validates client-supplied CML URLs against `CML_ALLOWED_URLS` / `CML_URL_PATTERN` by parsing them with Pydantic's `AnyHttpUrl` and comparing only the scheme/host/port (userinfo, path, and query are ignored so they cannot spoof an allowed host). The `X-CML-Verify-SSL` header is honored only for requests that supply their own `X-CML-Server-URL`; requests using the default `CML_URL` always use `CML_VERIFY_SSL`.
 
 ### Why this layout

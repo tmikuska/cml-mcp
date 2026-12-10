@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-`cml-mcp` is a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that exposes Cisco Modeling Labs (CML) operations as AI-callable tools. It is written in Python (≥ 3.12) using [FastMCP](https://github.com/jlowin/fastmcp) and the `virl2_client` library. The package is published to PyPI as `cml-mcp` and to Docker Hub as `xorrkaz/cml-mcp`.
+`cml-mcp` is a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that exposes Cisco Modeling Labs (CML) operations as AI-callable tools. It is written in Python (≥ 3.12) using [FastMCP](https://github.com/jlowin/fastmcp) and direct CML REST API calls via `httpx2`. The package is published to PyPI as `cml-mcp` and to Docker Hub as `xorrkaz/cml-mcp`.
 
 ## Compatibility Goal
 
@@ -48,14 +48,14 @@ Each module exposes a `register_tools(mcp)` function called from `server.py`.
 | `pcap.py` | start/stop_packet_capture, check_packet_capture_status, get_captured_packet_overview, get_packet_capture_data |
 | `users_groups.py` | get_cml_users/groups, create/delete_cml_user/group |
 | `system.py` | get_cml_information, get_cml_status, get_cml_statistics, get_cml_licensing_details |
-| `cli.py` | send_cli_command, send_cli_config_command (PyATS/Unicon), get_console_log |
+| `cli.py` | send_cli_command, send_cli_config_command (native `/cli` on CML 2.11), get_console_log |
 
 ## Key Conventions
 
 - **Object arguments** — Most tools use flat primitive parameters (str, int, bool, etc.) for better LLM compatibility, especially with smaller / open-weight models. Only `create_full_lab_topology` still accepts `Model | dict | str` and uses `model_helpers.lenient_construct` to strip unknown fields and parse JSON-encoded strings (helpful for clients like AI Canvas).
 - **Destructive tools** — `wipe_*` and `delete_*` tools route confirmation through `elicit_confirmation()` in `tools/dependencies.py`. **Elicitation is currently disabled** (the helper returns `True` unconditionally) because several MCP clients — notably GitHub Copilot — either don't support `ctx.elicit()` cleanly or duplicate the prompt. While disabled, every destructive tool relies entirely on the `CRITICAL:` line in its docstring to push the LLM to ask the user for confirmation. Keep using `await elicit_confirmation(ctx, ...)` in new destructive tools so re-enabling later is a one-line change.
 - **Admin-only tools** — `create_cml_user`, `delete_cml_user`, `create_cml_group`, `delete_cml_group` check `client.is_admin()` at runtime and raise if the caller is not an admin.
-- **CLI commands** — `send_cli_command` (exec/operational mode) and `send_cli_config_command` (configuration mode) both use PyATS (via `virl2_client.ClPyats`) and share the `_run_cli_command_sync` helper in `tools/cli.py`. `send_cli_config_command` enters configuration mode automatically; omit `configure terminal` / `end`. `label` is the node label, not the UUID. Both tools, plus `get_console_log`, accept an optional `console` integer (default `0`) to select which serial port to use; Docker-based nodes often expose a second console on index `1`. The sync helper serializes CLI operations while it changes the process-wide working directory, and always calls `pylab.cleanup()` in a `finally` block -- `ClPyats` builds a fresh testbed/connection per call and never reuses it, so skipping cleanup leaks an SSH/pty file descriptor per invocation.
+- **CLI commands** — `send_cli_command` (exec/operational mode) and `send_cli_config_command` (configuration mode) both use the CML native `POST /labs/{id}/nodes/{id}/cli` API via the shared `_run_cli` helper in `tools/cli.py`. This fork supports CML 2.11 controllers only; there is no PyATS, `virl2_client` or SSH fallback. Newlines in `commands` are one Unicon session (needed for config-mode blocks). `send_cli_config_command` enters configuration mode automatically; omit `configure terminal` / `end`. `label` is the node label, not the UUID. Both tools, plus `get_console_log`, accept an optional `console` integer (default `0`) to select which serial port to use; Docker-based nodes often expose a second console on index `1`.
 - **Packet capture data** — `get_packet_capture_data` returns a base64-encoded PCAP binary. Decode and save as `.pcap` for Wireshark/tcpdump.
 - **API token auth** — `CML_JWT` (stdio) / `X-Authorization: Bearer <token>` (HTTP) authenticates with a CML API token (JWT) instead of username/password; see `cml_client.py`'s `CMLClient.login()`/`check_authentication()` and `CMLTokenExpiredError`. Mutually exclusive with `CML_USERNAME`/`CML_PASSWORD` in stdio mode (validated at startup in `settings.py`). When the token expires or is revoked mid-session or after a restart, `CMLTokenExpiredError` propagates through each tool's existing generic `except Exception` handler as a `ToolError` with an actionable message — no per-tool changes needed. The `set_cml_jwt` tool (`tools/auth.py`) lets a caller supply a fresh token at runtime via `CMLClient.set_jwt()` without restarting the server or reconnecting.
 
@@ -73,15 +73,12 @@ Each module exposes a `register_tools(mcp)` function called from `server.py`.
 | `CML_MCP_ACL_FILE` | No | HTTP mode only. Path to the ACL YAML file (see `acl.yaml.example`). |
 | `CML_PCAP_MAX_SIZE_BYTES` | No | Max PCAP size `get_packet_capture_data` will return (default: `67108864`) |
 | `CML_SESSION_TTL` | No | Idle TTL in seconds for cached HTTP sessions (default: `3600`) |
-| `PYATS_USERNAME` | No | Device login username |
-| `PYATS_PASSWORD` | No | Device login password |
-| `PYATS_AUTH_PASS` | No | Device enable password |
 | `ENABLE_OTEL` | No | Set to `true` to configure an OpenTelemetry OTLP/gRPC trace exporter before `FastMCP` is imported (requires `cml-mcp[opentelemetry]`) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | No | OTLP/gRPC collector endpoint (e.g. `http://localhost:4317`); required alongside `ENABLE_OTEL=true` for tracing to activate |
 
 ## Transport Modes
 
-- **stdio** (default) — run via `uvx cml-mcp` or `uvx cml-mcp[pyats]`
+- **stdio** (default) — run via `uvx cml-mcp`
 - **HTTP** — set `CML_MCP_TRANSPORT=http` and run `cml-mcp`; optionally enable ACL via `CML_MCP_ACL_FILE=/path/to/acl.yaml`
 
 ## Observability
@@ -183,7 +180,7 @@ async def start_packet_capture(
     ...
 ```
 
-**Schema-drift audit checklist** — run when `virl2_client` / regenerated CML schemas change:
+**Schema-drift audit checklist** — run when the CML schemas change (bundled `src/cml_mcp/cml/` upstream, `simple_webserver` on the internal fork):
 
 - `git diff src/cml_mcp/cml/` — for each changed `*Request` / `*Create` model, find the wrapping tool(s).
 - Add new fields as new primitive kwargs (default `None`); deprecate removed fields for one release before removal.
@@ -195,9 +192,9 @@ async def start_packet_capture(
 
 #### Sample prompt for agents auditing a schema bump
 
-When `virl2_client` is upgraded (or `src/cml_mcp/cml/` is regenerated), run a fresh agent with the following prompt — it forces a complete diff/update cycle and leaves no flattened tool stale:
+When the CML schemas change, run a fresh agent with the following prompt — it forces a complete diff/update cycle and leaves no flattened tool stale:
 
-> Audit this repo for CML schema drift after a `virl2_client` / `src/cml_mcp/cml/` update.
+> Audit this repo for CML schema drift after a schema update.
 >
 > 1. Run `git diff <previous-tag>..HEAD -- src/cml_mcp/cml/` and list every changed Pydantic model (focus on `*Request`, `*Create`, `*Update`, and any model referenced by a flattened tool — see `FLAT_TOOL_SCHEMAS` in `tests/test_schema_drift.py`).
 > 2. For each changed model, find the wrapping tool(s) under `src/cml_mcp/tools/` (grep for the model name and the `# Source schema:` comment).
@@ -214,5 +211,5 @@ Register the tool by adding (or relying on) the module's `register_tools(mcp)` c
 
 ## Dependencies
 
-Core: `httpx2`, `fastmcp>=4,<5`, `fastapi`, `pydantic_strict_partial`, `typer`, `virl2_client`  
-Optional: `pyats`, `genie` (install as `cml-mcp[pyats]`); `opentelemetry-distro`, `opentelemetry-exporter-otlp`, `opentelemetry-instrumentation-logging` (install as `cml-mcp[opentelemetry]`)
+Core: `httpx2`, `fastmcp>=4,<5`, `fastapi`, `pydantic_strict_partial`, `typer`  
+Optional: `opentelemetry-distro`, `opentelemetry-exporter-otlp`, `opentelemetry-instrumentation-logging` (install as `cml-mcp[opentelemetry]`)

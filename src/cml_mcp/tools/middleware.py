@@ -262,9 +262,6 @@ class CustomHttpRequestMiddleware(Middleware):
     async def on_request(self, context: MiddlewareContext, call_next) -> Any:
         # Import here to avoid circular dependency
         from cml_mcp.tools.dependencies import (
-            _pyats_auth_pass,
-            _pyats_password,
-            _pyats_username,
             _request_client,
             _request_id,
             _request_user_hash,
@@ -280,18 +277,11 @@ class CustomHttpRequestMiddleware(Middleware):
         except (RuntimeError, AttributeError):
             client_ip = "unknown"
 
-        # Reset PyATS contextvars for this request
-        _pyats_username.set(None)
-        _pyats_password.set(None)
-        _pyats_auth_pass.set(None)
-
         headers = get_http_headers(
             include={
                 "x-cml-server-url",
                 "x-cml-verify-ssl",
                 "x-authorization",
-                "x-pyats-authorization",
-                "x-pyats-enable",
             }
         )
         cml_url = headers.get("x-cml-server-url")
@@ -380,34 +370,6 @@ class CustomHttpRequestMiddleware(Middleware):
                     audit("denied", reason="malformed_auth", client_ip=client_ip)
                     raise McpError(code=-31002, message="Failed to decode Basic authentication credentials")
                 jwt = None
-        pyats_header = headers.get("x-pyats-authorization")
-        if pyats_header and " " in pyats_header:
-            pyats_parts = pyats_header.split(None, 1)
-            if len(pyats_parts) != 2 or pyats_parts[0].lower() != "basic":
-                logger.warning("Request rejected: malformed X-PyATS-Authorization header")
-                raise McpError(code=-31001, message="Invalid X-PyATS-Authorization header format. Expected 'Basic <credentials>'")
-            try:
-                pyats_decoded = base64.b64decode(pyats_parts[1]).decode("utf-8")
-                pyats_username, pyats_password = pyats_decoded.split(":", 1)
-                _pyats_username.set(pyats_username)
-                _pyats_password.set(pyats_password)
-            except Exception:
-                logger.warning("Request rejected: failed to decode X-PyATS-Authorization credentials")
-                raise McpError(code=-31002, message="Failed to decode Basic authentication credentials for PyATS")
-            pyats_enable_header = headers.get("x-pyats-enable")
-            if pyats_enable_header and " " in pyats_enable_header:
-                pyats_enable_parts = pyats_enable_header.split(None, 1)
-                if len(pyats_enable_parts) != 2 or pyats_enable_parts[0].lower() != "basic":
-                    logger.warning("Request rejected: malformed X-PyATS-Enable header")
-                    raise McpError(code=-31001, message="Invalid X-PyATS-Enable header format. Expected 'Basic <credentials>'")
-                try:
-                    pyats_enable_decoded = base64.b64decode(pyats_enable_parts[1]).decode("utf-8")
-                    pyats_enable_password = pyats_enable_decoded
-                    _pyats_auth_pass.set(pyats_enable_password)
-                except Exception:
-                    logger.warning("Request rejected: failed to decode X-PyATS-Enable credentials")
-                    raise McpError(code=-31002, message="Failed to decode Basic authentication credentials for PyATS Enable")
-
         # Look for the user's client in the cache.
         # Hash the secret (password or token) so it never appears in log output or dict keys.
         cache_key_suffix = f"{cml_url}:{verify_ssl}"

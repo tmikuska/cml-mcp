@@ -154,14 +154,7 @@ async def test_tool_input_schemas_have_no_empty_string_enums():
     """Gemini and strict MCP gateways reject enum values that include \"\"."""
     import importlib
 
-    import virl2_client
     from fastmcp import FastMCP
-
-    virl2_client.ClientLibrary = lambda *args, **kwargs: type(
-        "FakeClientLibrary",
-        (),
-        {"check_controller_version": lambda self: "2.10.0"},
-    )()
 
     module_names = [
         "system",
