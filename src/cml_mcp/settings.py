@@ -23,10 +23,11 @@
 # SUCH DAMAGE.
 
 from enum import StrEnum
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv6Address
+from typing import Annotated
 
-from pydantic import AnyHttpUrl, Field, IPvAnyAddress
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AnyHttpUrl, Field, IPvAnyAddress, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class TransportEnum(StrEnum):
@@ -65,8 +66,18 @@ class Settings(BaseSettings):
         description="Transport type for the MCP server",
     )
     cml_mcp_bind: IPvAnyAddress = Field(
-        default_factory=lambda: IPv4Address("0.0.0.0"),
-        description="IP address to bind the MCP server when transport is HTTP",
+        default_factory=lambda: IPv4Address("127.0.0.1"),
+        description=(
+            "IP address to bind the MCP server when transport is HTTP. Defaults to loopback; any other address"
+            " also requires CML_MCP_INSECURE=true."
+        ),
+    )
+    cml_mcp_insecure: bool = Field(
+        default=False,
+        description=(
+            "HTTP transport only. Must be true to bind to a non-loopback address (CML_MCP_BIND), which exposes the"
+            " server to the network. Put TLS and network access control in front of it."
+        ),
     )
     cml_mcp_port: int = Field(
         default=9000,
@@ -97,6 +108,21 @@ class Settings(BaseSettings):
             " that identity. Only enable for trusted single-tenant deployments."
         ),
     )
+    cml_mcp_allow_anon_discovery: bool = Field(
+        default=False,
+        description=(
+            "HTTP transport only. When True, unauthenticated clients may call tools/list, so a skills registry can"
+            " enumerate the tools without credentials. Tool calls always require authentication. Default False"
+            " requires authentication for tools/list."
+        ),
+    )
+    cml_mcp_allowed_hosts: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        description=(
+            "Comma-separated Host/Origin values (host[:port]) accepted on HTTP requests, to defend against DNS"
+            " rebinding. Empty disables the check; set it whenever the server is reachable from a browser."
+        ),
+    )
     cml_session_ttl: int = Field(
         default=3600,
         description="Idle time in seconds before a cached CML client session expires (only applicable in HTTP transport mode).",
@@ -104,6 +130,13 @@ class Settings(BaseSettings):
     cml_pcap_max_size_bytes: int = Field(
         default=67108864, description="Maximum PCAP size in bytes that get_packet_capture_data will return (64 MiB)"
     )
+
+    @field_validator("cml_mcp_allowed_hosts", mode="before")
+    @classmethod
+    def _split_allowed_hosts(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
 
 
 def validate_stdio_auth(cml_url: str | None, cml_username: str | None, cml_password: str | None, cml_jwt: str | None) -> None:
@@ -126,6 +159,15 @@ def validate_stdio_auth(cml_url: str | None, cml_username: str | None, cml_passw
         raise ValueError("CML_USERNAME and CML_PASSWORD must both be set together when not using CML_JWT")
 
 
+def validate_http_bind(bind: IPv4Address | IPv6Address, insecure: bool) -> None:
+    """Refuse a non-loopback HTTP bind unless CML_MCP_INSECURE is set, raising ValueError."""
+    if not bind.is_loopback and not insecure:
+        raise ValueError(
+            f"CML_MCP_BIND is {bind}, a non-loopback address, but CML_MCP_INSECURE is not true."
+            " Refusing to expose the HTTP transport to the network unless CML_MCP_INSECURE=true is set explicitly."
+        )
+
+
 def validate_http_urls(cml_url: object, allowed_urls: list, url_pattern: str | None) -> None:
     """Require a way to constrain which CML server clients can point the server at, raising ValueError.
 
@@ -138,6 +180,7 @@ def validate_http_urls(cml_url: object, allowed_urls: list, url_pattern: str | N
 
 settings = Settings()
 if settings.cml_mcp_transport == TransportEnum.HTTP:
+    validate_http_bind(settings.cml_mcp_bind, settings.cml_mcp_insecure)
     validate_http_urls(settings.cml_url, settings.cml_allowed_urls, settings.cml_url_pattern)
 if settings.cml_mcp_transport == TransportEnum.STDIO:
     validate_stdio_auth(settings.cml_url, settings.cml_username, settings.cml_password, settings.cml_jwt)

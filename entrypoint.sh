@@ -3,7 +3,9 @@ set -e
 
 # Environment variables with defaults. CML_URL deliberately has none (see Dockerfile).
 CML_MCP_TRANSPORT=${CML_MCP_TRANSPORT:-stdio}
-CML_MCP_BIND=${CML_MCP_BIND:-0.0.0.0}
+# Loopback by default, matching cml_mcp.settings. A non-loopback bind needs CML_MCP_INSECURE=true,
+# otherwise the server refuses to start.
+CML_MCP_BIND=${CML_MCP_BIND:-127.0.0.1}
 CML_MCP_PORT=${CML_MCP_PORT:-9000}
 DEBUG=${DEBUG:-false}
 

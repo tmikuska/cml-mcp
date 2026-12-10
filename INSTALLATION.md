@@ -206,11 +206,11 @@ You can either export these directly in your shell or create a `.env` file (reco
 # Set environment variables
 export CML_URL=<URL_OF_CML_SERVER>
 export CML_MCP_TRANSPORT=http
-export CML_MCP_BIND=0.0.0.0  # Optional, defaults to 0.0.0.0
+export CML_MCP_BIND=127.0.0.1  # Optional, defaults to loopback; anything else also needs CML_MCP_INSECURE=true
 export CML_MCP_PORT=9000     # Optional, defaults to 9000
 
 # Run the server with uvicorn
-uvicorn cml_mcp.server:app --host 0.0.0.0 --port 9000 --workers 1
+uvicorn cml_mcp.server:app --host 127.0.0.1 --port 9000 --workers 1
 ```
 
 Or create a `.env` file with these settings:
@@ -218,7 +218,7 @@ Or create a `.env` file with these settings:
 ```sh
 CML_URL=<URL_OF_CML_SERVER>  # Or CML_ALLOWED_URLS / CML_URL_PATTERN when clients send X-CML-Server-URL; at least one is required
 CML_MCP_TRANSPORT=http
-CML_MCP_BIND=0.0.0.0
+CML_MCP_BIND=127.0.0.1  # Loopback is the default; a non-loopback address also needs CML_MCP_INSECURE=true
 CML_MCP_PORT=9000
 CML_VERIFY_SSL=true  # Default is true; set to false if using a self-signed certificate
 DEBUG=false  # Set to true to enable debug logging
@@ -247,7 +247,7 @@ source .venv/bin/activate
 cml-mcp
 ```
 
-The server will start and listen for plain HTTP connections at `http://0.0.0.0:9000`. For production or shared deployments, place a TLS-terminating reverse proxy (nginx, Caddy, etc.) in front of it before exposing it to clients.
+The server will start and listen for plain HTTP connections at `http://127.0.0.1:9000`. To serve other hosts, set `CML_MCP_BIND` to a non-loopback address **and** `CML_MCP_INSECURE=true` (the server refuses to start otherwise), and place a TLS-terminating reverse proxy (nginx, Caddy, etc.) and network access control in front of it.
 
 ### Authentication in HTTP Mode
 
@@ -391,30 +391,35 @@ You can also run the server in HTTP mode using Docker:
 docker run -d \
   --rm \
   --name cml-mcp \
-  -p 9000:9000 \
+  -p 127.0.0.1:9000:9000 \
   -e CML_URL=<URL_OF_CML_SERVER> \
   -e CML_MCP_TRANSPORT=http \
+  -e CML_MCP_BIND=0.0.0.0 \
+  -e CML_MCP_INSECURE=true \
   xorrkaz/cml-mcp:latest
 ```
 
-This exposes the HTTP server on port 9000, allowing external MCP clients to connect.
+Inside the container the server must listen on `0.0.0.0` to be reachable through the published port, which needs `CML_MCP_INSECURE=true`. Publish it to `127.0.0.1` on the host as above, or put a TLS reverse proxy in front of it, before exposing it to other hosts.
 
 #### Using ACLs with Docker
 
-To use ACLs in Docker, mount your ACL file to `/app/acl.yaml`:
+To use ACLs in Docker, mount your ACL file and point `CML_MCP_ACL_FILE` at it:
 
 ```sh
 docker run -d \
   --rm \
   --name cml-mcp \
-  -p 9000:9000 \
+  -p 127.0.0.1:9000:9000 \
   -v /path/to/your/acl.yaml:/app/acl.yaml:ro \
+  -e CML_MCP_ACL_FILE=/app/acl.yaml \
   -e CML_URL=<URL_OF_CML_SERVER> \
   -e CML_MCP_TRANSPORT=http \
+  -e CML_MCP_BIND=0.0.0.0 \
+  -e CML_MCP_INSECURE=true \
   xorrkaz/cml-mcp:latest
 ```
 
-The Dockerfile sets `CML_MCP_ACL_FILE` to `/app/acl.yaml` by default, so you just need to mount your ACL configuration file to that path.
+The image does not set `CML_MCP_ACL_FILE` itself: an ACL path whose file is missing would deny every tool (see below).
 
 ## Access Control Lists (HTTP Mode Only)
 
@@ -432,7 +437,7 @@ Access Control Lists let you control who can do what in your CML environment whe
 
 ### ACL Configuration
 
-If the configured ACL file exists but cannot be parsed, is empty or is invalid, all tools are denied (fail closed).
+If the configured ACL file is missing, is not owned by the running user or root, is group- or other-writable, cannot be parsed, is empty or is invalid, all tools are denied (fail closed).
 
 To enable ACLs, set the `CML_MCP_ACL_FILE` environment variable to point to your ACL YAML file:
 
@@ -631,13 +636,16 @@ For other exporters, sampling, or auto-instrumentation options, see FastMCP's [t
 ### HTTP Transport Mode
 
 - `CML_MCP_TRANSPORT` - Set to `http` for HTTP mode (default: `stdio`)
-- `CML_MCP_BIND` - IP address to bind HTTP server (default: `0.0.0.0`)
+- `CML_MCP_BIND` - IP address to bind HTTP server (default: `127.0.0.1`)
+- `CML_MCP_INSECURE` - Must be `true` to bind to a non-loopback address (default: `false`)
+- `CML_MCP_ALLOWED_HOSTS` - Comma-separated `host[:port]` values accepted in the `Host` and `Origin` headers, to defend against DNS rebinding (default: empty, no check). Set it to the name clients use, e.g. `cml-mcp.example.com:9000`
 - `CML_MCP_PORT` - Port for HTTP server (default: `9000`)
 - `CML_ALLOWED_URLS` - Comma-separated list of allowed CML URLs in HTTP mode (matched on scheme/host/port only)
 - `CML_URL_PATTERN` - Regex pattern for allowed CML URLs, fully matched (`re.fullmatch`) against a canonical `scheme://host:port` origin, so anchor it and include the port (alternative to `CML_ALLOWED_URLS`)
 - `CML_MCP_ACL_FILE` - Path to YAML file for access control lists (tool restrictions per user)
 - `CML_PCAP_MAX_SIZE_BYTES` - Maximum packet-capture size `get_packet_capture_data` will return (default: `67108864`, 64 MiB)
 - `CML_SESSION_TTL` - Idle time-to-live (in seconds) for cached CML sessions in HTTP mode (default: `3600`). The timer resets on every request — sessions only expire after this many seconds of inactivity. Expired sessions are closed automatically by a background sweep (every `min(TTL, 300)` seconds), even if never used again. If a cached session's CML token expires mid-use, the server re-authenticates transparently. Lower this value to reclaim resources sooner after users become inactive, or to force re-authentication after credential rotation.
+- `CML_MCP_ALLOW_ANON_DISCOVERY` - HTTP mode only. Set to `true` to let unauthenticated clients call `tools/list` (default: `false`, `tools/list` requires authentication; the MCP handshake and tool calls are unaffected)
 
 ### Test Environment Variables
 

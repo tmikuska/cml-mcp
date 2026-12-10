@@ -16,8 +16,6 @@ ENV PYTHONUNBUFFERED=1
 # credential POSTs. Supply it (or CML_ALLOWED_URLS / CML_URL_PATTERN for HTTP) at run time.
 ENV CML_MCP_TRANSPORT=stdio
 ENV DEBUG=false
-# This should not need to change.  Just bind mount it if needed.
-ENV CML_MCP_ACL_FILE=/app/acl.yaml
 
 # Run as a dedicated, unprivileged, non-root user rather than the container
 # default root, so a compromised process cannot write outside /app or bind
