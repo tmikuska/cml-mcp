@@ -1,0 +1,10 @@
+# Changelog (CML fork)
+
+Changes of the internal fork `tmikuska/cml-mcp` relative to upstream `xorrkaz/cml-mcp`, newest last. Upstream's own
+history is in its GitHub releases. How the fork is maintained: [FORK_MAINTENANCE.md](FORK_MAINTENANCE.md).
+
+## Unreleased (on upstream 0.41.0)
+
+- CMLDEV-2107: the 27 MB demo GIF is dropped from the checkout; `FORK_MAINTENANCE.md`, this file and the
+  README banner document the fork.
+

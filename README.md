@@ -6,6 +6,8 @@
 
 mcp-name: io.github.xorrkaz/cml-mcp
 
+> **CML internal fork.** This checkout is the `tmikuska/cml-mcp` fork used as `simple/packaging/mcp_server`: CML 2.11 only, native `/cli` (no PyATS), loopback-by-default HTTP. See [FORK_MAINTENANCE.md](FORK_MAINTENANCE.md) for how it differs from upstream and how to sync, and [CHANGELOG.md](CHANGELOG.md) for fork releases.
+
 ## Overview
 
 `cml-mcp` brings the power of AI assistants to your network lab! This tool allows you to interact with [Cisco Modeling Labs (CML)](https://www.cisco.com/c/en/us/products/cloud-systems-management/modeling-labs/index.html) using natural language through AI applications like Claude Desktop, Claude Code, and Cursor.
@@ -206,9 +208,6 @@ Here's a sequence of prompts that demonstrates building and testing a complete l
 5. "Start the lab and validate that OSPF is working correctly"
 6. "Add a green box annotation around the two IOL routers with the label 'OSPF Area 0'"
 
-Here's a demo showing it working in Claude Desktop:
-
-![Animated demonstration showing Claude Desktop creating a network topology in Cisco Modeling Labs through natural language commands. The sequence shows a user typing prompts to create a lab, add network devices including two IOL routers, an unmanaged switch, and an external connector, then configure OSPF routing between the devices. The interface displays both the chat conversation on the left and the resulting network diagram on the right, with nodes being added and connected in real-time as the AI processes each command.](img/cml_mcp.gif)
 
 ### System Prompt
 
