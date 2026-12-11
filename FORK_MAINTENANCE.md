@@ -44,6 +44,7 @@ One row per commit, added by that commit.
 | Commit subject | Why it cannot go upstream |
 | -------------- | ------------------------- |
 | CMLDEV-2107: Document the fork and drop the demo GIF | This file, `CHANGELOG.md` and the README banner exist only in the fork. The 27 MB GIF bloats the submodule checkout; it stays in upstream history. |
+| CMLDEV-776: Add a build-cml recipe | `just build-cml` is the wheel build the CML pipeline uses (upstream builds a PyPI package and Docker image instead). |
 
 Every fork commit subject starts with its Jira key (`CMLDEV-2107:` for the fork setup, the ticket of the change otherwise).
 

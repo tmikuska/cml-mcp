@@ -8,3 +8,4 @@ history is in its GitHub releases. How the fork is maintained: [FORK_MAINTENANCE
 - CMLDEV-2107: the 27 MB demo GIF is dropped from the checkout; `FORK_MAINTENANCE.md`, this file and the
   README banner document the fork.
 
+- CMLDEV-776: `just build-cml` builds the wheel packaged into the CML deb.
