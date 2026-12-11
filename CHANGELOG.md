@@ -5,6 +5,9 @@ history is in its GitHub releases. How the fork is maintained: [FORK_MAINTENANCE
 
 ## Unreleased (on upstream 0.41.0)
 
+- CMLDEV-2100: request-only `username` / `password` / `enable_password` on `send_cli_command` and
+  `send_cli_config_command`. Omitted keys keep the 2.11.0 body; 2.11.0 rejects supplied keys with extra=forbid.
+
 - CMLDEV-2107: the 27 MB demo GIF is dropped from the checkout; `FORK_MAINTENANCE.md`, this file and the
   README banner document the fork.
 

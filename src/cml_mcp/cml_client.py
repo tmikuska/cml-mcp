@@ -351,7 +351,11 @@ class CMLClient:
                 return None
             return resp.json()
         except httpx2.RequestError as e:
-            logger.exception("Error making POST request to %s", url)
+            # CLI exceptions can contain device dialogue and request credentials.
+            if endpoint.endswith("/cli"):
+                logger.error("Error making CLI POST request")
+            else:
+                logger.exception("Error making POST request to %s", url)
             raise e
 
     async def put(self, endpoint: str, data: dict | None = None) -> Any | None:
