@@ -35,7 +35,6 @@ from fastmcp.exceptions import ToolError
 
 from cml_mcp.cml.simple_webserver.schemas.common import UUID4Type
 from cml_mcp.cml.simple_webserver.schemas.nodes import NodeLabel
-from cml_mcp.cml_client import CMLClient
 from cml_mcp.tools.dependencies import get_cml_client_dep
 from cml_mcp.tools.errors import sanitize_http_error
 from cml_mcp.types import ConsoleLogOutput
@@ -44,13 +43,22 @@ logger = logging.getLogger("cml-mcp.tools.cli")
 
 
 async def _send_cli_command_native(
-    client: CMLClient, lab_id: UUID4Type, label: str, commands: str, config_command: bool, console: int
+    client,
+    lab_id: UUID4Type,
+    label: str,
+    commands: str,
+    config_command: bool,
+    console: int,
+    username: str | None = None,
+    password: str | None = None,
+    enable_password: str | None = None,
 ) -> str:
     """
     Send CLI via POST /labs/{lab_id}/nodes/{node_id}/cli (CML 2.11+).
 
     Needs only a bearer token, so it works with API-token (CML_JWT) auth. The whole *commands* string is one Unicon session so
-    config-mode blocks keep context. Blank lines are dropped.
+    config-mode blocks keep context. Blank lines are dropped. Credentials given here apply to this request only, are never
+    logged and are redacted from the returned output.
     """
     command = "\n".join(line for line in commands.splitlines() if line.strip())
     if not command:
@@ -59,30 +67,69 @@ async def _send_cli_command_native(
     node_id = next((n["id"] for n in nodes if n["label"] == label), None)
     if node_id is None:
         raise ToolError(f"No node with label '{label}' was found in lab {lab_id}")
+    credentials = {
+        key: value
+        for key, value in {
+            "username": username,
+            "password": password,
+            "enable_password": enable_password,
+        }.items()
+        if value is not None
+    }
+    payload = {
+        "config_command": config_command,
+        "command": command,
+        "serial_port": console,
+        "timeout": 300,
+        **credentials,
+    }
     try:
-        return await client.post(
+        output = await client.post(
             f"/labs/{lab_id}/nodes/{node_id}/cli",
-            data={"config_command": config_command, "command": command, "serial_port": console, "timeout": 300},
+            data=payload,
             timeout=310,  # Slightly above the server-side max CLI timeout (300s).
         )
     except httpx2.HTTPStatusError as e:
         if e.response.status_code == 404:  # The node was just resolved, so the route itself is missing (CML < 2.11).
             raise ToolError("This CML server has no /cli API (added in CML 2.11). CLI commands need a CML 2.11 or newer controller.") from e
-        raise
+        # 2.11.0 rejects unknown credential keys (extra=forbid). Do not log the body: it can echo secrets.
+        if credentials and e.response.status_code in (400, 422):
+            raise ToolError("Request-only CLI credentials require CML 2.11.1 or newer.") from None
+        if credentials:
+            logger.warning("Upstream CML HTTP error %s", e.response.status_code)
+            raise ToolError("CLI request failed") from None
+        raise sanitize_http_error(e) from None
+    except Exception:
+        logger.error("CLI request failed")
+        raise ToolError("CLI request failed") from None
+    for secret in sorted({v for v in credentials.values() if v}, key=len, reverse=True):
+        output = output.replace(secret, "<redacted>")
+    return output
 
 
-async def _run_cli(ctx: Context, lab_id: UUID4Type, label: str, commands: str, config_command: bool, console: int) -> str:
+async def _run_cli(
+    ctx: Context,
+    lab_id: UUID4Type,
+    label: str,
+    commands: str,
+    config_command: bool,
+    console: int,
+    username: str | None = None,
+    password: str | None = None,
+    enable_password: str | None = None,
+) -> str:
     """Shared body of send_cli_command / send_cli_config_command."""
     client = get_cml_client_dep()
     try:
-        return await _send_cli_command_native(client, lab_id, str(label), commands, config_command, console)
-    except httpx2.HTTPStatusError as e:
-        raise sanitize_http_error(e) from e
+        return await _send_cli_command_native(
+            client, lab_id, str(label), commands, config_command, console, username, password, enable_password
+        )
     except ToolError:
         raise
-    except Exception as e:
-        logger.exception("Error sending CLI command to node %s in lab %s", label, lab_id)
-        raise ToolError(e) from e
+    except Exception:
+        # Not the exception itself: it can carry request credentials.
+        logger.error("Error sending CLI command to node %s in lab %s", label, lab_id)
+        raise ToolError("CLI request failed") from None
 
 
 def register_tools(mcp: FastMCP) -> None:
@@ -140,6 +187,9 @@ def register_tools(mcp: FastMCP) -> None:
         commands: str,
         ctx: Context,
         console: int = 0,
+        username: str | None = None,
+        password: str | None = None,
+        enable_password: str | None = None,
     ) -> str:
         """
         Send exec/operational-mode CLI commands to a running node via the CML /cli API, or the
@@ -150,6 +200,8 @@ def register_tools(mcp: FastMCP) -> None:
         - Does NOT enter configuration mode -- to change device configuration, use
           send_cli_config_command instead.
         - Optional console: pick a non-default serial console (e.g. console=1 for some Docker nodes).
+        - Optional username/password/enable_password: request-only credentials (CML 2.11.1+). Omitted fields use the
+          stored credentials; password also overrides enable_password unless that is given. Never saved to the node or lab.
 
         Note: most exec commands are read-only (show/ping/traceroute), but a few (e.g. "reload",
         "clear counters", "debug ...") still change device state -- review unfamiliar commands
@@ -161,7 +213,7 @@ def register_tools(mcp: FastMCP) -> None:
         - "Show the running config of the firewall"
         """
 
-        return await _run_cli(ctx, lab_id, label, commands, False, console)
+        return await _run_cli(ctx, lab_id, label, commands, False, console, username, password, enable_password)
 
     @mcp.tool(
         annotations={"title": "Send Configuration CLI Command to CML Node", "readOnlyHint": False, "destructiveHint": True},
@@ -172,6 +224,9 @@ def register_tools(mcp: FastMCP) -> None:
         commands: str,
         ctx: Context,
         console: int = 0,
+        username: str | None = None,
+        password: str | None = None,
+        enable_password: str | None = None,
     ) -> str:
         """
         Send configuration-mode CLI commands to a running node via the CML /cli API. Identify the
@@ -181,6 +236,8 @@ def register_tools(mcp: FastMCP) -> None:
         - Separate multiple commands with newlines.
         - Enters configuration mode automatically -- DO NOT include "configure terminal" or "end".
         - Optional console: pick a non-default serial console (e.g. console=1 for some Docker nodes).
+        - Optional username/password/enable_password: request-only credentials (CML 2.11.1+). Omitted fields use the
+          stored credentials; password also overrides enable_password unless that is given. Never saved to the node or lab.
 
         CRITICAL: Modifies device configuration. Review commands carefully before executing, and
         confirm with the user before running.
@@ -190,4 +247,4 @@ def register_tools(mcp: FastMCP) -> None:
         - "Add a static route on R1 pointing to 0.0.0.0/0 via 10.0.0.1"
         - "Set the hostname of the firewall to EDGE-FW1"
         """
-        return await _run_cli(ctx, lab_id, label, commands, True, console)
+        return await _run_cli(ctx, lab_id, label, commands, True, console, username, password, enable_password)

@@ -115,8 +115,8 @@ The server provides 55 MCP tools organized into the following categories:
 - **wipe_cml_node** - Wipe node data (destructive; requires confirm=true)
 - **delete_cml_node** - Delete a node (destructive; requires confirm=true)
 - **get_console_log** - Get console output history for a node; optional `console` index selects the serial port (default `0`; Docker-based nodes often use both `0` and `1`)
-- **send_cli_command** - Execute exec/operational-mode CLI commands on running nodes via the native `/cli` API; optional `console` index selects which serial port to use
-- **send_cli_config_command** - Execute configuration-mode CLI commands on running nodes via the native `/cli` API; optional `console` index selects which serial port to use
+- **send_cli_command** - Execute exec/operational-mode CLI commands on running nodes via the native `/cli` API; optional `console` index selects which serial port to use. On CML 2.11.1+, optional `username`, `password` and `enable_password` override the stored node credentials for that call only; they are never saved and are redacted from the output. MCP clients may keep tool arguments in their own history, which the server cannot control.
+- **send_cli_config_command** - Execute configuration-mode CLI commands on running nodes via the native `/cli` API; optional `console` index selects which serial port to use. On CML 2.11.1+, optional `username`, `password` and `enable_password` override the stored node credentials for that call only; they are never saved and are redacted from the output. MCP clients may keep tool arguments in their own history, which the server cannot control.
 
 ### Interface & Link Management
 
