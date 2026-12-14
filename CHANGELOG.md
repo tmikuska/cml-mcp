@@ -5,6 +5,10 @@ history is in its GitHub releases. How the fork is maintained: [FORK_MAINTENANCE
 
 ## Unreleased (on upstream 0.41.0)
 
+- release/v2.11.1: `create_cml_user` has no `must_change_password` (a 2.12 field) and the node-definition GET
+  keeps its 2.11 validation (the CMLDEV-20 `NodeDefinitionResponse` change is 2.12). Tested against `simple`
+  `release/v2.11.0` schemas.
+
 - CMLDEV-2100: request-only `username` / `password` / `enable_password` on `send_cli_command` and
   `send_cli_config_command`. Omitted keys keep the 2.11.0 body; 2.11.0 rejects supplied keys with extra=forbid.
 

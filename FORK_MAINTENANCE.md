@@ -99,7 +99,8 @@ git push origin dev          # fast-forward only
 ```
 
 Then bump `simple/packaging/mcp_server` to the new `dev` (a forward move, so the submodule guard
-accepts it). Test against `simple` `main`: `release/v2.11.0` predates `UserCreate.must_change_password`.
+accepts it). Test against `simple` `main` on `dev` (`must_change_password` is a 2.12 field);
+`release/v2.11.1` drops it and is tested against `simple` `release/v2.11.0`.
 
 Why merge `main` into `dev` and not rebase: a rebase rewrites every fork commit, so the SHA pinned by
 `simple` becomes unreachable. History is therefore not linear (one merge commit per sync). If a clean
